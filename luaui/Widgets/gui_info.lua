@@ -786,6 +786,7 @@ end
 function widget:ViewResize()
 	tracy.ZoneBeginN("W:Info:ViewResize")
 	ViewResizeUpdate = true
+	ui_scale = Spring.GetConfigFloat("ui_scale", 1)
 
 	vsx, vsy = Spring.GetViewGeometry()
 
@@ -2773,26 +2774,14 @@ function widget:MouseRelease(x, y, button)
 						local x, y, z = Spring.GetUnitPosition(displayUnitID)
 						local alt, ctrl, meta, shift = spGetModKeyState()
 						if shift then
-							local cmdQueue = Spring.GetUnitCommands(displayUnitID, 35) or {}
-							if cmdQueue[1] then
-								if
-									cmdQueue[#cmdQueue]
-									and cmdQueue[#cmdQueue].id == CMD.MOVE
-									and cmdQueue[#cmdQueue].params[3]
-								then
-									x, z = cmdQueue[#cmdQueue].params[1], cmdQueue[#cmdQueue].params[3]
+							local commandCount = Spring.GetUnitCommandCount(displayUnitID)
+							if commandCount > 0 then
+								local cmdID, _, cmdTag, moveX, _, moveZ =
+									Spring.GetUnitCurrentCommand(displayUnitID, commandCount)
+								if cmdID == CMD.MOVE and moveZ then
+									x, z = moveX, moveZ
 									-- remove the last move command (to replace it with the unload cmd after)
-									Spring.GiveOrderToUnit(displayUnitID, CMD.STOP, emptyTable, 0)
-									for c = 1, #cmdQueue do
-										if c < #cmdQueue then
-											Spring.GiveOrderToUnit(
-												displayUnitID,
-												cmdQueue[c].id,
-												cmdQueue[c].params,
-												shiftTable
-											)
-										end
-									end
+									Spring.GiveOrderToUnit(displayUnitID, CMD.REMOVE, cmdTag)
 								end
 							end
 						end
@@ -3265,6 +3254,17 @@ function checkChanges()
 		-- tooltip text
 	else
 		local newTooltip = spGetCurrentTooltip()
+		-- under a shroud (WG.shroud) the engine's text would still name a feature on never seen ground
+		local shroud = WG.shroud
+		if
+			shroud
+			and shroud.active
+			and hoverType == "ground"
+			and type(hoverData) == "table"
+			and shroud.isHidden(hoverData[1], hoverData[3])
+		then
+			newTooltip = ""
+		end
 		if newTooltip ~= currentTooltip then
 			currentTooltip = newTooltip
 			doUpdate = true
